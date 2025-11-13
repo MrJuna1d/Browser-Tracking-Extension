@@ -10,6 +10,11 @@ interface NavigationEntry {
   linkText?: string;
   linkHref?: string;
   screenshot?: string; // Base64 encoded screenshot
+  type?: 'navigation' | 'input'; // Entry type
+  inputValue?: string; // Text that was entered
+  inputType?: string; // Type of input (text, email, textarea, etc.)
+  inputLabel?: string; // Label or placeholder of the input
+  inputSelector?: string; // CSS selector to identify the input
 }
 
 function App() {
@@ -190,7 +195,8 @@ function App() {
                   borderBottom: '1px solid #eee',
                   fontSize: '13px',
                   display: 'flex',
-                  gap: '12px'
+                  gap: '12px',
+                  backgroundColor: entry.type === 'input' ? '#f0f7ff' : 'transparent'
                 }}
               >
                 {/* Screenshot thumbnail */}
@@ -202,13 +208,13 @@ function App() {
                       width: '120px',
                       height: '80px',
                       cursor: 'pointer',
-                      border: '2px solid #ddd',
+                      border: `2px solid ${entry.type === 'input' ? '#4CAF50' : '#ddd'}`,
                       borderRadius: '4px',
                       overflow: 'hidden',
                       transition: 'border-color 0.2s'
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.borderColor = '#2196F3'}
-                    onMouseLeave={(e) => e.currentTarget.style.borderColor = '#ddd'}
+                    onMouseLeave={(e) => e.currentTarget.style.borderColor = entry.type === 'input' ? '#4CAF50' : '#ddd'}
                   >
                     <img 
                       src={entry.screenshot} 
@@ -222,7 +228,7 @@ function App() {
                   </div>
                 )}
                 
-                {/* Navigation info */}
+                {/* Navigation/Input info */}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ 
                     color: '#666', 
@@ -230,32 +236,86 @@ function App() {
                     marginBottom: '4px'
                   }}>
                     {formatTime(entry.timestamp)}
+                    {entry.type === 'input' && (
+                      <span style={{
+                        marginLeft: '8px',
+                        padding: '2px 6px',
+                        backgroundColor: '#4CAF50',
+                        color: 'white',
+                        borderRadius: '3px',
+                        fontSize: '10px',
+                        fontWeight: 'bold'
+                      }}>
+                        INPUT
+                      </span>
+                    )}
                   </div>
                   
-                  {entry.linkText && (
-                    <div style={{ 
-                      color: '#2196F3',
-                      marginBottom: '4px',
-                      fontWeight: 'bold',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap'
-                    }}>
-                      Clicked: "{entry.linkText}"
-                    </div>
+                  {/* Display input entries differently */}
+                  {entry.type === 'input' ? (
+                    <>
+                      <div style={{ 
+                        color: '#4CAF50',
+                        marginBottom: '4px',
+                        fontWeight: 'bold',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        📝 {entry.inputLabel} ({entry.inputType})
+                      </div>
+                      
+                      <div style={{ 
+                        marginBottom: '4px',
+                        padding: '8px',
+                        backgroundColor: 'white',
+                        border: '1px solid #ddd',
+                        borderRadius: '4px',
+                        fontFamily: 'monospace',
+                        fontSize: '12px',
+                        maxHeight: '60px',
+                        overflowY: 'auto',
+                        wordBreak: 'break-word'
+                      }}>
+                        {entry.inputValue}
+                      </div>
+                      
+                      <div style={{ fontSize: '11px', color: '#999' }}>
+                        <span style={{ color: '#666' }}>Selector:</span> {entry.inputSelector}
+                      </div>
+                      
+                      <div style={{ fontSize: '11px', color: '#999', marginTop: '2px' }}>
+                        <span style={{ color: '#666' }}>Page:</span> {formatUrl(entry.fromUrl)}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {entry.linkText && (
+                        <div style={{ 
+                          color: '#2196F3',
+                          marginBottom: '4px',
+                          fontWeight: 'bold',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          Clicked: "{entry.linkText}"
+                        </div>
+                      )}
+                      
+                      <div style={{ marginBottom: '4px' }}>
+                        <span style={{ color: '#999' }}>From:</span>{' '}
+                        <span style={{ fontSize: '12px' }}>{formatUrl(entry.fromUrl)}</span>
+                      </div>
+                      
+                      <div>
+                        <span style={{ color: '#999' }}>To:</span>{' '}
+                        <span style={{ fontSize: '12px', color: '#4CAF50' }}>
+                          {formatUrl(entry.toUrl)}
+                        </span>
+                      </div>
+                    </>
                   )}
-                  
-                  <div style={{ marginBottom: '4px' }}>
-                    <span style={{ color: '#999' }}>From:</span>{' '}
-                    <span style={{ fontSize: '12px' }}>{formatUrl(entry.fromUrl)}</span>
-                  </div>
-                  
-                  <div>
-                    <span style={{ color: '#999' }}>To:</span>{' '}
-                    <span style={{ fontSize: '12px', color: '#4CAF50' }}>
-                      {formatUrl(entry.toUrl)}
-                    </span>
-                  </div>
                 </div>
               </div>
             ))}

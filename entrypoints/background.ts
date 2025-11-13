@@ -8,6 +8,11 @@ interface NavigationEntry {
   linkText?: string;
   linkHref?: string;
   screenshot?: string; // Base64 encoded screenshot
+  type?: 'navigation' | 'input'; // Entry type
+  inputValue?: string; // Text that was entered
+  inputType?: string; // Type of input (text, email, textarea, etc.)
+  inputLabel?: string; // Label or placeholder of the input
+  inputSelector?: string; // CSS selector to identify the input
 }
 
 let isTracking = false;
@@ -69,11 +74,11 @@ export default defineBackground(() => {
       sendResponse({ isTracking });
     }
     else if (message.type === 'LINK_CLICKED') {
-      if (isTracking && message.tabId) {
-        // Capture screenshot of the destination page after a short delay
-        setTimeout(async () => {
+      if (isTracking && sender.tab?.id) {
+        // Capture screenshot of the CURRENT page (before navigation) immediately
+        (async () => {
           try {
-            const screenshot = await browser.tabs.captureVisibleTab({ format: 'png' });
+            const screenshot = await browser.tabs.captureVisibleTab(sender.tab!.windowId, { format: 'png' });
             
             const entry: NavigationEntry = {
               timestamp: Date.now(),
@@ -114,7 +119,63 @@ export default defineBackground(() => {
               history: navigationHistory
             }).catch(() => {});
           }
-        }, 1500); // Wait 1.5 seconds for page to load
+        })();
+      }
+      sendResponse({ success: true });
+    }
+    else if (message.type === 'INPUT_COMMITTED') {
+      if (isTracking && sender.tab?.id) {
+        // Capture screenshot of the page when input is committed
+        (async () => {
+          try {
+            const screenshot = await browser.tabs.captureVisibleTab(sender.tab!.windowId, { format: 'png' });
+            
+            const entry: NavigationEntry = {
+              timestamp: Date.now(),
+              fromUrl: message.url,
+              toUrl: message.url,
+              type: 'input',
+              inputValue: message.inputValue,
+              inputType: message.inputType,
+              inputLabel: message.inputLabel,
+              inputSelector: message.inputSelector,
+              screenshot: screenshot
+            };
+            
+            navigationHistory.push(entry);
+            await storage.setItem('local:navigationHistory', navigationHistory);
+            
+            // Notify popup if it's open
+            browser.runtime.sendMessage({
+              type: 'NAVIGATION_UPDATE',
+              history: navigationHistory
+            }).catch(() => {});
+            
+            console.log('Recorded input with screenshot:', entry);
+          } catch (error) {
+            console.error('Failed to capture screenshot for input:', error);
+            
+            // Save entry without screenshot
+            const entry: NavigationEntry = {
+              timestamp: Date.now(),
+              fromUrl: message.url,
+              toUrl: message.url,
+              type: 'input',
+              inputValue: message.inputValue,
+              inputType: message.inputType,
+              inputLabel: message.inputLabel,
+              inputSelector: message.inputSelector
+            };
+            
+            navigationHistory.push(entry);
+            await storage.setItem('local:navigationHistory', navigationHistory);
+            
+            browser.runtime.sendMessage({
+              type: 'NAVIGATION_UPDATE',
+              history: navigationHistory
+            }).catch(() => {});
+          }
+        })();
       }
       sendResponse({ success: true });
     }

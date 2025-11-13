@@ -98,5 +98,119 @@ export default defineContentScript({
         lastUrl = currentUrl;
       }
     });
+
+    // Track input fields and textareas
+    const trackedInputs = new WeakMap<HTMLElement, string>();
+
+    // Helper function to get input label/context
+    const getInputLabel = (element: HTMLInputElement | HTMLTextAreaElement): string => {
+      // Try to find associated label
+      if (element.id) {
+        const label = document.querySelector(`label[for="${element.id}"]`);
+        if (label?.textContent) return label.textContent.trim();
+      }
+      
+      // Check for parent label
+      const parentLabel = element.closest('label');
+      if (parentLabel?.textContent) {
+        return parentLabel.textContent.replace(element.value, '').trim();
+      }
+      
+      // Use placeholder, name, or aria-label
+      return element.placeholder || element.name || element.getAttribute('aria-label') || 'Unknown field';
+    };
+
+    // Helper function to get CSS selector for element
+    const getSelector = (element: HTMLElement): string => {
+      if (element.id) return `#${element.id}`;
+      if ('name' in element && element.name) return `[name="${element.name}"]`;
+      if (element.className) {
+        const classes = element.className.split(' ').filter(c => c).join('.');
+        if (classes) return `${element.tagName.toLowerCase()}.${classes}`;
+      }
+      return element.tagName.toLowerCase();
+    };
+
+    // Helper function to send input commit
+    const commitInput = (element: HTMLInputElement | HTMLTextAreaElement) => {
+      if (!isTracking) return;
+      
+      const value = element.value.trim();
+      if (!value) return; // Don't track empty inputs
+      
+      const previousValue = trackedInputs.get(element);
+      if (value === previousValue) return; // Don't track if value hasn't changed
+      
+      trackedInputs.set(element, value);
+      
+      const inputData = {
+        type: 'INPUT_COMMITTED',
+        url: window.location.href,
+        inputValue: value,
+        inputType: element.type || 'textarea',
+        inputLabel: getInputLabel(element),
+        inputSelector: getSelector(element)
+      };
+      
+      console.log('Input committed:', inputData);
+      
+      browser.runtime.sendMessage(inputData).catch((error) => {
+        console.error('Failed to send input commit:', error);
+      });
+    };
+
+    // Listen for focus on input fields
+    document.addEventListener('focusin', (event) => {
+      if (!isTracking) return;
+      
+      const target = event.target as HTMLElement;
+      
+      // Check if it's an input or textarea
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+        const element = target as HTMLInputElement | HTMLTextAreaElement;
+        
+        // Skip password fields
+        if (element.type === 'password') return;
+        
+        // Store the initial value
+        trackedInputs.set(element, element.value);
+      }
+    }, true);
+
+    // Listen for Enter key
+    document.addEventListener('keydown', (event) => {
+      if (!isTracking) return;
+      if (event.key !== 'Enter') return;
+      
+      const target = event.target as HTMLElement;
+      
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+        const element = target as HTMLInputElement | HTMLTextAreaElement;
+        
+        // Skip password fields
+        if (element.type === 'password') return;
+        
+        // For textarea, only commit on Ctrl+Enter or Cmd+Enter
+        if (target.tagName === 'TEXTAREA' && !event.ctrlKey && !event.metaKey) return;
+        
+        commitInput(element);
+      }
+    }, true);
+
+    // Listen for blur (click away)
+    document.addEventListener('blur', (event) => {
+      if (!isTracking) return;
+      
+      const target = event.target as HTMLElement;
+      
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+        const element = target as HTMLInputElement | HTMLTextAreaElement;
+        
+        // Skip password fields
+        if (element.type === 'password') return;
+        
+        commitInput(element);
+      }
+    }, true);
   },
 });
