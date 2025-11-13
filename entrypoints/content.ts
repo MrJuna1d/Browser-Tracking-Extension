@@ -39,13 +39,14 @@ export default defineContentScript({
 
         console.log('Link clicked:', { linkText, fromUrl, toUrl });
 
-        // Send to background script
+        // Get current tab ID and send to background script
         browser.runtime.sendMessage({
           type: 'LINK_CLICKED',
           fromUrl,
           toUrl,
           linkText,
-          linkHref: link.href
+          linkHref: link.href,
+          tabId: true // Signal that we need tab info
         }).catch((error) => {
           console.error('Failed to send link click:', error);
         });

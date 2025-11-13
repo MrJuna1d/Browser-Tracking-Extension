@@ -9,11 +9,13 @@ interface NavigationEntry {
   toUrl: string;
   linkText?: string;
   linkHref?: string;
+  screenshot?: string; // Base64 encoded screenshot
 }
 
 function App() {
   const [isTracking, setIsTracking] = useState(false);
   const [navigationHistory, setNavigationHistory] = useState<NavigationEntry[]>([]);
+  const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
 
   useEffect(() => {
     // Load initial state
@@ -186,43 +188,127 @@ function App() {
                 style={{
                   padding: '12px',
                   borderBottom: '1px solid #eee',
-                  fontSize: '13px'
+                  fontSize: '13px',
+                  display: 'flex',
+                  gap: '12px'
                 }}
               >
-                <div style={{ 
-                  color: '#666', 
-                  fontSize: '11px',
-                  marginBottom: '4px'
-                }}>
-                  {formatTime(entry.timestamp)}
-                </div>
-                
-                {entry.linkText && (
-                  <div style={{ 
-                    color: '#2196F3',
-                    marginBottom: '4px',
-                    fontWeight: 'bold'
-                  }}>
-                    Clicked: "{entry.linkText}"
+                {/* Screenshot thumbnail */}
+                {entry.screenshot && (
+                  <div 
+                    onClick={() => setSelectedScreenshot(entry.screenshot!)}
+                    style={{
+                      flexShrink: 0,
+                      width: '120px',
+                      height: '80px',
+                      cursor: 'pointer',
+                      border: '2px solid #ddd',
+                      borderRadius: '4px',
+                      overflow: 'hidden',
+                      transition: 'border-color 0.2s'
+                    }}
+                    onMouseEnter={(e) => e.currentTarget.style.borderColor = '#2196F3'}
+                    onMouseLeave={(e) => e.currentTarget.style.borderColor = '#ddd'}
+                  >
+                    <img 
+                      src={entry.screenshot} 
+                      alt="Page screenshot"
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover'
+                      }}
+                    />
                   </div>
                 )}
                 
-                <div style={{ marginBottom: '4px' }}>
-                  <span style={{ color: '#999' }}>From:</span>{' '}
-                  <span style={{ fontSize: '12px' }}>{formatUrl(entry.fromUrl)}</span>
-                </div>
-                
-                <div>
-                  <span style={{ color: '#999' }}>To:</span>{' '}
-                  <span style={{ fontSize: '12px', color: '#4CAF50' }}>
-                    {formatUrl(entry.toUrl)}
-                  </span>
+                {/* Navigation info */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ 
+                    color: '#666', 
+                    fontSize: '11px',
+                    marginBottom: '4px'
+                  }}>
+                    {formatTime(entry.timestamp)}
+                  </div>
+                  
+                  {entry.linkText && (
+                    <div style={{ 
+                      color: '#2196F3',
+                      marginBottom: '4px',
+                      fontWeight: 'bold',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      Clicked: "{entry.linkText}"
+                    </div>
+                  )}
+                  
+                  <div style={{ marginBottom: '4px' }}>
+                    <span style={{ color: '#999' }}>From:</span>{' '}
+                    <span style={{ fontSize: '12px' }}>{formatUrl(entry.fromUrl)}</span>
+                  </div>
+                  
+                  <div>
+                    <span style={{ color: '#999' }}>To:</span>{' '}
+                    <span style={{ fontSize: '12px', color: '#4CAF50' }}>
+                      {formatUrl(entry.toUrl)}
+                    </span>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      {/* Screenshot Modal */}
+      {selectedScreenshot && (
+        <div 
+          onClick={() => setSelectedScreenshot(null)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.9)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            cursor: 'pointer',
+            padding: '20px'
+          }}
+        >
+          <div style={{ position: 'relative', maxWidth: '90%', maxHeight: '90%' }}>
+            <img 
+              src={selectedScreenshot} 
+              alt="Full size screenshot"
+              style={{
+                maxWidth: '100%',
+                maxHeight: '80vh',
+                objectFit: 'contain',
+                borderRadius: '8px',
+                boxShadow: '0 4px 20px rgba(0, 0, 0, 0.5)'
+              }}
+            />
+            <div style={{
+              position: 'absolute',
+              top: '-40px',
+              right: 0,
+              color: 'white',
+              fontSize: '14px',
+              padding: '8px',
+              backgroundColor: 'rgba(0, 0, 0, 0.6)',
+              borderRadius: '4px'
+            }}>
+              Click anywhere to close
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
