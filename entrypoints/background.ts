@@ -8,7 +8,7 @@ interface NavigationEntry {
   linkText?: string;
   linkHref?: string;
   screenshot?: string; // Base64 encoded screenshot
-  type?: 'navigation' | 'input' | 'click'; // Entry type
+  type?: 'navigation' | 'input' | 'click' | 'tab'; // Entry type
   inputValue?: string; // Text that was entered
   inputType?: string; // Type of input (text, email, textarea, etc.)
   inputLabel?: string; // Label or placeholder of the input
@@ -17,10 +17,55 @@ interface NavigationEntry {
   clickY?: number; // Y coordinate of click
   clickElement?: string; // Description of clicked element
   clickSelector?: string; // CSS selector of clicked element
+  // Tab tracking fields
+  tabId?: number; // ID of the tab
+  tabOpenTime?: number; // When the tab was opened
+  tabCloseTime?: number; // When the tab was closed
+  tabDuration?: number; // How long the tab was open (in milliseconds)
+  tabTitle?: string; // Title of the tab
+  tabUrl?: string; // URL of the tab
+}
+
+interface TabSession {
+  tabId: number;
+  url: string;
+  title: string;
+  openTime: number;
+  windowId?: number;
 }
 
 let isTracking = false;
 let navigationHistory: NavigationEntry[] = [];
+let activeTabs = new Map<number, TabSession>(); // Track currently open tabs
+
+// Helper function to ensure offscreen document exists
+async function ensureOffscreenDocument() {
+  try {
+    // For Chrome/Chromium browsers that support offscreen API
+    const offscreenAPI = (browser as any).offscreen || (globalThis as any).chrome?.offscreen;
+    
+    if (!offscreenAPI) {
+      console.warn('Offscreen API not available');
+      return;
+    }
+    
+    // Check if offscreen document already exists
+    const contexts = await offscreenAPI.hasDocument?.();
+    
+    if (contexts) {
+      return; // Already exists
+    }
+    
+    // Create offscreen document
+    await offscreenAPI.createDocument({
+      url: 'offscreen/offscreen.html',
+      reasons: ['BLOBS'], // Use BLOBS reason for canvas operations
+      justification: 'Canvas operations for drawing highlights on screenshots'
+    });
+  } catch (error) {
+    console.error('Error creating offscreen document:', error);
+  }
+}
 
 export default defineBackground(() => {
   console.log('Link Tracker Background Script Loaded');
@@ -185,20 +230,28 @@ export default defineBackground(() => {
     }
     else if (message.type === 'CLICK_TRACKED') {
       if (isTracking && sender.tab?.id) {
-        // Capture screenshot with the highlight visible
+        // Capture screenshot immediately (no visible highlight)
         (async () => {
           try {
-            // Wait a moment for the highlight to render
-            await new Promise(resolve => setTimeout(resolve, 100));
-            
             const screenshot = await browser.tabs.captureVisibleTab(sender.tab!.windowId, { format: 'png' });
             
-            // Tell content script to remove the highlight
-            if (sender.tab?.id) {
-              browser.tabs.sendMessage(sender.tab.id, {
-                type: 'REMOVE_HIGHLIGHT',
-                highlightId: message.highlightId
-              }).catch(() => {});
+            // Create or get offscreen document for canvas operations
+            await ensureOffscreenDocument();
+            
+            // Send screenshot to offscreen document for highlight drawing
+            const response = await browser.runtime.sendMessage({
+              type: 'DRAW_HIGHLIGHT',
+              dataUrl: screenshot,
+              clickX: message.clickX,
+              clickY: message.clickY,
+              elementBox: message.elementBox,
+              devicePixelRatio: message.devicePixelRatio,
+              viewportWidth: message.viewportWidth,
+              viewportHeight: message.viewportHeight
+            });
+            
+            if (!response.success) {
+              throw new Error(response.error);
             }
             
             const entry: NavigationEntry = {
@@ -210,7 +263,7 @@ export default defineBackground(() => {
               clickY: message.clickY,
               clickElement: message.clickElement,
               clickSelector: message.clickSelector,
-              screenshot: screenshot
+              screenshot: response.screenshot
             };
             
             navigationHistory.push(entry);
@@ -225,34 +278,6 @@ export default defineBackground(() => {
             console.log('Recorded click with screenshot:', entry);
           } catch (error) {
             console.error('Failed to capture screenshot for click:', error);
-            
-            // Tell content script to remove the highlight anyway
-            if (sender.tab?.id) {
-              browser.tabs.sendMessage(sender.tab.id!, {
-                type: 'REMOVE_HIGHLIGHT',
-                highlightId: message.highlightId
-              }).catch(() => {});
-            }
-            
-            // Save entry without screenshot
-            const entry: NavigationEntry = {
-              timestamp: Date.now(),
-              fromUrl: message.url,
-              toUrl: message.url,
-              type: 'click',
-              clickX: message.clickX,
-              clickY: message.clickY,
-              clickElement: message.clickElement,
-              clickSelector: message.clickSelector
-            };
-            
-            navigationHistory.push(entry);
-            await storage.setItem('local:navigationHistory', navigationHistory);
-            
-            browser.runtime.sendMessage({
-              type: 'NAVIGATION_UPDATE',
-              history: navigationHistory
-            }).catch(() => {});
           }
         })();
       }
@@ -263,9 +288,234 @@ export default defineBackground(() => {
   });
 
   // Track tab updates (URL changes)
+  let previousUrls = new Map<number, string>(); // Track previous URL for each tab
+  
   browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-    if (isTracking && changeInfo.url && tab.url) {
-      console.log('Tab updated:', { tabId, url: changeInfo.url });
+    if (!isTracking) return;
+    
+    // Only process when URL changes and page has finished loading
+    if (changeInfo.status === 'complete' && tab.url) {
+      const currentUrl = tab.url; // Store in const to satisfy TypeScript
+      const previousUrl = previousUrls.get(tabId);
+      
+      // Skip if URL hasn't actually changed
+      if (previousUrl === currentUrl) return;
+      
+      console.log('Tab URL changed:', { 
+        tabId, 
+        from: previousUrl || 'new tab', 
+        to: currentUrl,
+        timestamp: new Date().toISOString()
+      });
+      
+      // Capture screenshot of the new page
+      (async () => {
+        try {
+          // Wait a moment for page to render
+          await new Promise(resolve => setTimeout(resolve, 500));
+          
+          const screenshot = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+          
+          const entry: NavigationEntry = {
+            timestamp: Date.now(),
+            fromUrl: previousUrl || 'Direct Navigation',
+            toUrl: currentUrl,
+            linkText: 'URL Change',
+            linkHref: currentUrl,
+            type: 'navigation',
+            screenshot: screenshot
+          };
+          
+          navigationHistory.push(entry);
+          await storage.setItem('local:navigationHistory', navigationHistory);
+          
+          // Update previous URL
+          previousUrls.set(tabId, currentUrl);
+          
+          // Notify popup if it's open
+          browser.runtime.sendMessage({
+            type: 'NAVIGATION_UPDATE',
+            history: navigationHistory
+          }).catch(() => {});
+          
+          console.log('Recorded URL change with screenshot:', entry);
+        } catch (error) {
+          console.error('Failed to capture screenshot for URL change:', error);
+          
+          // Save entry without screenshot
+          const entry: NavigationEntry = {
+            timestamp: Date.now(),
+            fromUrl: previousUrl || 'Direct Navigation',
+            toUrl: currentUrl,
+            linkText: 'URL Change',
+            linkHref: currentUrl,
+            type: 'navigation'
+          };
+          
+          navigationHistory.push(entry);
+          await storage.setItem('local:navigationHistory', navigationHistory);
+          
+          // Update previous URL
+          previousUrls.set(tabId, currentUrl);
+          
+          browser.runtime.sendMessage({
+            type: 'NAVIGATION_UPDATE',
+            history: navigationHistory
+          }).catch(() => {});
+        }
+      })();
+    }
+  });
+  
+  // Track when tabs are created/opened
+  browser.tabs.onCreated.addListener((tab) => {
+    if (!isTracking) return;
+    
+    const tabSession: TabSession = {
+      tabId: tab.id!,
+      url: tab.url || tab.pendingUrl || 'about:blank',
+      title: tab.title || 'New Tab',
+      openTime: Date.now(),
+      windowId: tab.windowId
+    };
+    
+    activeTabs.set(tab.id!, tabSession);
+    
+    console.log('Tab opened:', {
+      tabId: tab.id,
+      url: tabSession.url,
+      title: tabSession.title,
+      time: new Date(tabSession.openTime).toISOString()
+    });
+  });
+  
+  // Update tab info when it gets a URL/title
+  browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (!isTracking) return;
+    
+    const session = activeTabs.get(tabId);
+    if (session) {
+      if (changeInfo.url) {
+        session.url = changeInfo.url;
+      }
+      if (changeInfo.title) {
+        session.title = changeInfo.title;
+      }
+    } else if (tab.id) {
+      // Tab wasn't tracked before (might have been opened before tracking started)
+      const newSession: TabSession = {
+        tabId: tab.id,
+        url: tab.url || 'about:blank',
+        title: tab.title || 'Unknown',
+        openTime: Date.now(),
+        windowId: tab.windowId
+      };
+      activeTabs.set(tab.id, newSession);
+    }
+  });
+  
+  // Track when tabs are closed
+  browser.tabs.onRemoved.addListener(async (tabId, removeInfo) => {
+    previousUrls.delete(tabId);
+    
+    if (!isTracking) return;
+    
+    const session = activeTabs.get(tabId);
+    if (session) {
+      const closeTime = Date.now();
+      const duration = closeTime - session.openTime;
+      
+      console.log('Tab closed:', {
+        tabId,
+        url: session.url,
+        title: session.title,
+        openTime: new Date(session.openTime).toISOString(),
+        closeTime: new Date(closeTime).toISOString(),
+        duration: `${Math.floor(duration / 1000)}s`
+      });
+      
+      // Create a tab session entry
+      const entry: NavigationEntry = {
+        timestamp: session.openTime,
+        fromUrl: session.url,
+        toUrl: session.url,
+        type: 'tab',
+        tabId: tabId,
+        tabOpenTime: session.openTime,
+        tabCloseTime: closeTime,
+        tabDuration: duration,
+        tabTitle: session.title,
+        tabUrl: session.url,
+        linkText: `Tab: ${session.title}`,
+        linkHref: session.url
+      };
+      
+      navigationHistory.push(entry);
+      await storage.setItem('local:navigationHistory', navigationHistory);
+      
+      // Notify popup if it's open
+      browser.runtime.sendMessage({
+        type: 'NAVIGATION_UPDATE',
+        history: navigationHistory
+      }).catch(() => {});
+      
+      // Remove from active tabs
+      activeTabs.delete(tabId);
+    }
+  });
+  
+  // When tracking starts, capture all currently open tabs
+  browser.runtime.onMessage.addListener((message) => {
+    if (message.type === 'START_TRACKING') {
+      // Get all currently open tabs
+      browser.tabs.query({}).then((tabs) => {
+        tabs.forEach((tab) => {
+          if (tab.id && !activeTabs.has(tab.id)) {
+            const session: TabSession = {
+              tabId: tab.id,
+              url: tab.url || 'about:blank',
+              title: tab.title || 'Unknown',
+              openTime: Date.now(),
+              windowId: tab.windowId
+            };
+            activeTabs.set(tab.id, session);
+            console.log('Tracking existing tab:', session);
+          }
+        });
+      });
+    } else if (message.type === 'STOP_TRACKING') {
+      // Optionally: Record all open tabs when tracking stops
+      activeTabs.forEach(async (session, tabId) => {
+        const closeTime = Date.now();
+        const duration = closeTime - session.openTime;
+        
+        const entry: NavigationEntry = {
+          timestamp: session.openTime,
+          fromUrl: session.url,
+          toUrl: session.url,
+          type: 'tab',
+          tabId: tabId,
+          tabOpenTime: session.openTime,
+          tabCloseTime: closeTime,
+          tabDuration: duration,
+          tabTitle: session.title,
+          tabUrl: session.url,
+          linkText: `Tab: ${session.title} (still open)`,
+          linkHref: session.url
+        };
+        
+        navigationHistory.push(entry);
+      });
+      
+      if (activeTabs.size > 0) {
+        storage.setItem('local:navigationHistory', navigationHistory);
+        browser.runtime.sendMessage({
+          type: 'NAVIGATION_UPDATE',
+          history: navigationHistory
+        }).catch(() => {});
+      }
+      
+      activeTabs.clear();
     }
   });
 });

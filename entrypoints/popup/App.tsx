@@ -10,7 +10,7 @@ interface NavigationEntry {
   linkText?: string;
   linkHref?: string;
   screenshot?: string; // Base64 encoded screenshot
-  type?: 'navigation' | 'input' | 'click'; // Entry type
+  type?: 'navigation' | 'input' | 'click' | 'tab'; // Entry type
   inputValue?: string; // Text that was entered
   inputType?: string; // Type of input (text, email, textarea, etc.)
   inputLabel?: string; // Label or placeholder of the input
@@ -19,6 +19,13 @@ interface NavigationEntry {
   clickY?: number; // Y coordinate of click
   clickElement?: string; // Description of clicked element
   clickSelector?: string; // CSS selector of clicked element
+  // Tab tracking fields
+  tabId?: number;
+  tabOpenTime?: number;
+  tabCloseTime?: number;
+  tabDuration?: number;
+  tabTitle?: string;
+  tabUrl?: string;
 }
 
 function App() {
@@ -79,7 +86,29 @@ function App() {
   };
 
   const formatTime = (timestamp: number) => {
-    return new Date(timestamp).toLocaleTimeString();
+    const date = new Date(timestamp);
+    const today = new Date();
+    const isToday = date.toDateString() === today.toDateString();
+    
+    if (isToday) {
+      return date.toLocaleTimeString();
+    } else {
+      return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+    }
+  };
+
+  const formatDuration = (milliseconds: number) => {
+    const seconds = Math.floor(milliseconds / 1000);
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    
+    if (hours > 0) {
+      return `${hours}h ${minutes % 60}m ${seconds % 60}s`;
+    } else if (minutes > 0) {
+      return `${minutes}m ${seconds % 60}s`;
+    } else {
+      return `${seconds}s`;
+    }
   };
 
   const formatUrl = (url: string) => {
@@ -200,7 +229,7 @@ function App() {
                   fontSize: '13px',
                   display: 'flex',
                   gap: '12px',
-                  backgroundColor: entry.type === 'input' ? '#f0f7ff' : entry.type === 'click' ? '#fff8f0' : 'transparent'
+                  backgroundColor: entry.type === 'input' ? '#f0f7ff' : entry.type === 'click' ? '#fff8f0' : entry.type === 'tab' ? '#f3e5f5' : 'transparent'
                 }}
               >
                 {/* Screenshot thumbnail */}
@@ -264,6 +293,19 @@ function App() {
                         fontWeight: 'bold'
                       }}>
                         CLICK
+                      </span>
+                    )}
+                    {entry.type === 'tab' && (
+                      <span style={{
+                        marginLeft: '8px',
+                        padding: '2px 6px',
+                        backgroundColor: '#9C27B0',
+                        color: 'white',
+                        borderRadius: '3px',
+                        fontSize: '10px',
+                        fontWeight: 'bold'
+                      }}>
+                        TAB
                       </span>
                     )}
                   </div>
@@ -354,7 +396,86 @@ function App() {
                         <span style={{ color: '#666' }}>Page:</span> {formatUrl(entry.fromUrl)}
                       </div>
                     </>
+                  ) :
+                  /* Display tab session entries */
+                  entry.type === 'tab' ? (
+                    <>
+                      <div style={{ 
+                        color: '#9C27B0',
+                        marginBottom: '4px',
+                        fontWeight: 'bold',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        📑 {entry.tabTitle}
+                      </div>
+                      
+                      <div style={{ 
+                        marginBottom: '8px',
+                        fontSize: '12px',
+                        color: '#666'
+                      }}>
+                        {formatUrl(entry.tabUrl || entry.fromUrl)}
+                      </div>
+                      
+                      <div style={{ 
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '8px',
+                        marginBottom: '8px'
+                      }}>
+                        <div style={{ 
+                          padding: '6px',
+                          backgroundColor: 'white',
+                          border: '1px solid #9C27B0',
+                          borderRadius: '4px',
+                          fontSize: '11px'
+                        }}>
+                          <div style={{ color: '#999', fontSize: '10px' }}>Opened</div>
+                          <div style={{ fontWeight: 'bold', marginTop: '2px' }}>
+                            {entry.tabOpenTime ? formatTime(entry.tabOpenTime) : 'Unknown'}
+                          </div>
+                        </div>
+                        
+                        <div style={{ 
+                          padding: '6px',
+                          backgroundColor: 'white',
+                          border: '1px solid #9C27B0',
+                          borderRadius: '4px',
+                          fontSize: '11px'
+                        }}>
+                          <div style={{ color: '#999', fontSize: '10px' }}>Closed</div>
+                          <div style={{ fontWeight: 'bold', marginTop: '2px' }}>
+                            {entry.tabCloseTime ? formatTime(entry.tabCloseTime) : 'Unknown'}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div style={{ 
+                        padding: '8px',
+                        backgroundColor: 'white',
+                        border: '2px solid #9C27B0',
+                        borderRadius: '4px',
+                        textAlign: 'center'
+                      }}>
+                        <div style={{ color: '#999', fontSize: '10px', marginBottom: '2px' }}>Duration</div>
+                        <div style={{ 
+                          fontSize: '16px', 
+                          fontWeight: 'bold',
+                          color: '#9C27B0',
+                          fontFamily: 'monospace'
+                        }}>
+                          ⏱️ {entry.tabDuration ? formatDuration(entry.tabDuration) : '0s'}
+                        </div>
+                      </div>
+                      
+                      <div style={{ fontSize: '11px', color: '#999', marginTop: '6px' }}>
+                        <span style={{ color: '#666' }}>Tab ID:</span> {entry.tabId}
+                      </div>
+                    </>
                   ) : (
+                    /* Display regular navigation entries */
                     <>
                       {entry.linkText && (
                         <div style={{ 
