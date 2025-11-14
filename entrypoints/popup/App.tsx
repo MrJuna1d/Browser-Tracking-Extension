@@ -10,11 +10,15 @@ interface NavigationEntry {
   linkText?: string;
   linkHref?: string;
   screenshot?: string; // Base64 encoded screenshot
-  type?: 'navigation' | 'input'; // Entry type
+  type?: 'navigation' | 'input' | 'click'; // Entry type
   inputValue?: string; // Text that was entered
   inputType?: string; // Type of input (text, email, textarea, etc.)
   inputLabel?: string; // Label or placeholder of the input
   inputSelector?: string; // CSS selector to identify the input
+  clickX?: number; // X coordinate of click
+  clickY?: number; // Y coordinate of click
+  clickElement?: string; // Description of clicked element
+  clickSelector?: string; // CSS selector of clicked element
 }
 
 function App() {
@@ -196,7 +200,7 @@ function App() {
                   fontSize: '13px',
                   display: 'flex',
                   gap: '12px',
-                  backgroundColor: entry.type === 'input' ? '#f0f7ff' : 'transparent'
+                  backgroundColor: entry.type === 'input' ? '#f0f7ff' : entry.type === 'click' ? '#fff8f0' : 'transparent'
                 }}
               >
                 {/* Screenshot thumbnail */}
@@ -208,13 +212,13 @@ function App() {
                       width: '120px',
                       height: '80px',
                       cursor: 'pointer',
-                      border: `2px solid ${entry.type === 'input' ? '#4CAF50' : '#ddd'}`,
+                      border: `2px solid ${entry.type === 'input' ? '#4CAF50' : entry.type === 'click' ? '#FF9800' : '#ddd'}`,
                       borderRadius: '4px',
                       overflow: 'hidden',
                       transition: 'border-color 0.2s'
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.borderColor = '#2196F3'}
-                    onMouseLeave={(e) => e.currentTarget.style.borderColor = entry.type === 'input' ? '#4CAF50' : '#ddd'}
+                    onMouseLeave={(e) => e.currentTarget.style.borderColor = entry.type === 'input' ? '#4CAF50' : entry.type === 'click' ? '#FF9800' : '#ddd'}
                   >
                     <img 
                       src={entry.screenshot} 
@@ -249,10 +253,72 @@ function App() {
                         INPUT
                       </span>
                     )}
+                    {entry.type === 'click' && (
+                      <span style={{
+                        marginLeft: '8px',
+                        padding: '2px 6px',
+                        backgroundColor: '#FF9800',
+                        color: 'white',
+                        borderRadius: '3px',
+                        fontSize: '10px',
+                        fontWeight: 'bold'
+                      }}>
+                        CLICK
+                      </span>
+                    )}
                   </div>
                   
-                  {/* Display input entries differently */}
-                  {entry.type === 'input' ? (
+                  {/* Display click entries */}
+                  {entry.type === 'click' ? (
+                    <>
+                      <div style={{ 
+                        color: '#FF9800',
+                        marginBottom: '4px',
+                        fontWeight: 'bold',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        🖱️ {entry.clickElement}
+                      </div>
+                      
+                      <div style={{ 
+                        marginBottom: '4px',
+                        display: 'flex',
+                        gap: '12px',
+                        fontSize: '12px'
+                      }}>
+                        <div style={{ 
+                          padding: '4px 8px',
+                          backgroundColor: 'white',
+                          border: '1px solid #FF9800',
+                          borderRadius: '4px',
+                          fontFamily: 'monospace'
+                        }}>
+                          X: {entry.clickX}px
+                        </div>
+                        <div style={{ 
+                          padding: '4px 8px',
+                          backgroundColor: 'white',
+                          border: '1px solid #FF9800',
+                          borderRadius: '4px',
+                          fontFamily: 'monospace'
+                        }}>
+                          Y: {entry.clickY}px
+                        </div>
+                      </div>
+                      
+                      <div style={{ fontSize: '11px', color: '#999' }}>
+                        <span style={{ color: '#666' }}>Selector:</span> {entry.clickSelector}
+                      </div>
+                      
+                      <div style={{ fontSize: '11px', color: '#999', marginTop: '2px' }}>
+                        <span style={{ color: '#666' }}>Page:</span> {formatUrl(entry.fromUrl)}
+                      </div>
+                    </>
+                  ) :
+                  /* Display input entries differently */
+                  entry.type === 'input' ? (
                     <>
                       <div style={{ 
                         color: '#4CAF50',

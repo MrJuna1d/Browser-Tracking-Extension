@@ -8,11 +8,15 @@ interface NavigationEntry {
   linkText?: string;
   linkHref?: string;
   screenshot?: string; // Base64 encoded screenshot
-  type?: 'navigation' | 'input'; // Entry type
+  type?: 'navigation' | 'input' | 'click'; // Entry type
   inputValue?: string; // Text that was entered
   inputType?: string; // Type of input (text, email, textarea, etc.)
   inputLabel?: string; // Label or placeholder of the input
   inputSelector?: string; // CSS selector to identify the input
+  clickX?: number; // X coordinate of click
+  clickY?: number; // Y coordinate of click
+  clickElement?: string; // Description of clicked element
+  clickSelector?: string; // CSS selector of clicked element
 }
 
 let isTracking = false;
@@ -165,6 +169,81 @@ export default defineBackground(() => {
               inputType: message.inputType,
               inputLabel: message.inputLabel,
               inputSelector: message.inputSelector
+            };
+            
+            navigationHistory.push(entry);
+            await storage.setItem('local:navigationHistory', navigationHistory);
+            
+            browser.runtime.sendMessage({
+              type: 'NAVIGATION_UPDATE',
+              history: navigationHistory
+            }).catch(() => {});
+          }
+        })();
+      }
+      sendResponse({ success: true });
+    }
+    else if (message.type === 'CLICK_TRACKED') {
+      if (isTracking && sender.tab?.id) {
+        // Capture screenshot with the highlight visible
+        (async () => {
+          try {
+            // Wait a moment for the highlight to render
+            await new Promise(resolve => setTimeout(resolve, 100));
+            
+            const screenshot = await browser.tabs.captureVisibleTab(sender.tab!.windowId, { format: 'png' });
+            
+            // Tell content script to remove the highlight
+            if (sender.tab?.id) {
+              browser.tabs.sendMessage(sender.tab.id, {
+                type: 'REMOVE_HIGHLIGHT',
+                highlightId: message.highlightId
+              }).catch(() => {});
+            }
+            
+            const entry: NavigationEntry = {
+              timestamp: Date.now(),
+              fromUrl: message.url,
+              toUrl: message.url,
+              type: 'click',
+              clickX: message.clickX,
+              clickY: message.clickY,
+              clickElement: message.clickElement,
+              clickSelector: message.clickSelector,
+              screenshot: screenshot
+            };
+            
+            navigationHistory.push(entry);
+            await storage.setItem('local:navigationHistory', navigationHistory);
+            
+            // Notify popup if it's open
+            browser.runtime.sendMessage({
+              type: 'NAVIGATION_UPDATE',
+              history: navigationHistory
+            }).catch(() => {});
+            
+            console.log('Recorded click with screenshot:', entry);
+          } catch (error) {
+            console.error('Failed to capture screenshot for click:', error);
+            
+            // Tell content script to remove the highlight anyway
+            if (sender.tab?.id) {
+              browser.tabs.sendMessage(sender.tab.id!, {
+                type: 'REMOVE_HIGHLIGHT',
+                highlightId: message.highlightId
+              }).catch(() => {});
+            }
+            
+            // Save entry without screenshot
+            const entry: NavigationEntry = {
+              timestamp: Date.now(),
+              fromUrl: message.url,
+              toUrl: message.url,
+              type: 'click',
+              clickX: message.clickX,
+              clickY: message.clickY,
+              clickElement: message.clickElement,
+              clickSelector: message.clickSelector
             };
             
             navigationHistory.push(entry);

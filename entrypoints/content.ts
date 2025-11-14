@@ -22,14 +22,90 @@ export default defineContentScript({
       } else if (message.type === 'TRACKING_STOPPED') {
         isTracking = false;
         console.log('Tracking stopped');
+      } else if (message.type === 'REMOVE_HIGHLIGHT') {
+        removeClickHighlight(message.highlightId);
       }
     });
 
-    // Track link clicks
+    // Helper function to get element description
+    const getElementDescription = (element: HTMLElement): string => {
+      let description = element.tagName.toLowerCase();
+      
+      if (element.id) description += `#${element.id}`;
+      if (element.className) {
+        const classes = element.className.split(' ').filter(c => c).slice(0, 2).join('.');
+        if (classes) description += `.${classes}`;
+      }
+      
+      const text = element.textContent?.trim().substring(0, 30);
+      if (text) description += ` "${text}${text.length > 30 ? '...' : ''}"`;
+      
+      return description;
+    };
+
+    // Helper function to create and show click highlight
+    const showClickHighlight = (x: number, y: number, element: HTMLElement): string => {
+      const highlightId = 'wxt-click-highlight-' + Date.now();
+      
+      // Create highlight overlay
+      const highlight = document.createElement('div');
+      highlight.id = highlightId;
+      highlight.style.cssText = `
+        position: absolute;
+        pointer-events: none;
+        z-index: 999999;
+        border: 3px solid #FF0000;
+        background-color: rgba(255, 0, 0, 0.1);
+        box-shadow: 0 0 10px rgba(255, 0, 0, 0.5);
+        transition: all 0.3s ease;
+      `;
+      
+      // Position highlight on the clicked element
+      const rect = element.getBoundingClientRect();
+      highlight.style.left = (rect.left + window.scrollX) + 'px';
+      highlight.style.top = (rect.top + window.scrollY) + 'px';
+      highlight.style.width = rect.width + 'px';
+      highlight.style.height = rect.height + 'px';
+      
+      // Add click marker
+      const marker = document.createElement('div');
+      marker.style.cssText = `
+        position: absolute;
+        left: ${x - rect.left}px;
+        top: ${y - rect.top}px;
+        width: 20px;
+        height: 20px;
+        margin-left: -10px;
+        margin-top: -10px;
+        background-color: #FF0000;
+        border: 3px solid white;
+        border-radius: 50%;
+        box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+      `;
+      highlight.appendChild(marker);
+      
+      document.body.appendChild(highlight);
+      
+      return highlightId;
+    };
+
+    // Helper function to remove click highlight
+    const removeClickHighlight = (highlightId: string) => {
+      const highlight = document.getElementById(highlightId);
+      if (highlight) {
+        highlight.remove();
+      }
+    };
+
+    // Track ALL clicks (including links)
     document.addEventListener('click', (event) => {
       if (!isTracking) return;
 
       const target = event.target as HTMLElement;
+      const x = event.clientX;
+      const y = event.clientY;
+      
+      // Check if it's a link click (for navigation)
       const link = target.closest('a');
 
       if (link && link.href) {
@@ -51,6 +127,30 @@ export default defineContentScript({
           console.error('Failed to send link click:', error);
         });
       }
+      
+      // Track the click itself (for all clicks, including links)
+      const clickedElement = target;
+      const elementDescription = getElementDescription(clickedElement);
+      const elementSelector = getSelector(clickedElement);
+      
+      console.log('Click tracked:', { x, y, element: elementDescription });
+      
+      // Show highlight
+      const highlightId = showClickHighlight(x, y, clickedElement);
+      
+      // Send click data to background
+      browser.runtime.sendMessage({
+        type: 'CLICK_TRACKED',
+        url: window.location.href,
+        clickX: x,
+        clickY: y,
+        clickElement: elementDescription,
+        clickSelector: elementSelector,
+        highlightId: highlightId
+      }).catch((error) => {
+        console.error('Failed to send click:', error);
+        removeClickHighlight(highlightId);
+      });
     }, true); // Use capture phase to catch all clicks
 
     // Track navigation changes (for SPAs and history navigation)
