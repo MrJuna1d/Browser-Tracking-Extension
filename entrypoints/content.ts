@@ -191,13 +191,22 @@ export default defineContentScript({
 
     // Helper function to send input commit
     const commitInput = (element: HTMLInputElement | HTMLTextAreaElement) => {
-      if (!isTracking) return;
+      if (!isTracking) {
+        console.log('Input not committed - tracking is off');
+        return;
+      }
       
       const value = element.value.trim();
-      if (!value) return; // Don't track empty inputs
+      if (!value) {
+        console.log('Input not committed - value is empty');
+        return; // Don't track empty inputs
+      }
       
-      const previousValue = trackedInputs.get(element);
-      if (value === previousValue) return; // Don't track if value hasn't changed
+      const previousValue = trackedInputs.get(element) || '';
+      if (value === previousValue) {
+        console.log('Input not committed - value unchanged:', value);
+        return; // Don't track if value hasn't changed
+      }
       
       trackedInputs.set(element, value);
       
@@ -210,10 +219,10 @@ export default defineContentScript({
         inputSelector: getSelector(element)
       };
       
-      console.log('Input committed:', inputData);
+      console.log('✅ Input committed and sent to background:', inputData);
       
       browser.runtime.sendMessage(inputData).catch((error) => {
-        console.error('Failed to send input commit:', error);
+        console.error('❌ Failed to send input commit:', error);
       });
     };
 
@@ -223,15 +232,21 @@ export default defineContentScript({
       
       const target = event.target as HTMLElement;
       
+      console.log('Focusin event on:', target.tagName, target);
+      
       // Check if it's an input or textarea
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         const element = target as HTMLInputElement | HTMLTextAreaElement;
         
         // Skip password fields
-        if (element.type === 'password') return;
+        if (element.type === 'password') {
+          console.log('Skipping password field focus');
+          return;
+        }
         
         // Store the initial value
         trackedInputs.set(element, element.value);
+        console.log('Tracking input field:', getInputLabel(element), 'Initial value:', element.value);
       }
     }, true);
 
@@ -255,18 +270,24 @@ export default defineContentScript({
       }
     }, true);
 
-    // Listen for blur (click away)
-    document.addEventListener('blur', (event) => {
+    // Listen for blur (click away) - use focusout for better event bubbling
+    document.addEventListener('focusout', (event) => {
       if (!isTracking) return;
       
       const target = event.target as HTMLElement;
+      
+      console.log('Focusout event on:', target.tagName, target);
       
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         const element = target as HTMLInputElement | HTMLTextAreaElement;
         
         // Skip password fields
-        if (element.type === 'password') return;
+        if (element.type === 'password') {
+          console.log('Skipping password field');
+          return;
+        }
         
+        console.log('Committing input on blur:', element.value);
         commitInput(element);
       }
     }, true);

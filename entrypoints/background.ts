@@ -173,10 +173,14 @@ export default defineBackground(() => {
       sendResponse({ success: true });
     }
     else if (message.type === 'INPUT_COMMITTED') {
+      console.log('📝 Received INPUT_COMMITTED message:', message);
       if (isTracking && sender.tab?.id) {
         // Capture screenshot of the page when input is committed
         (async () => {
           try {
+            // Wait a moment for any UI updates to render
+            await new Promise(resolve => setTimeout(resolve, 300));
+            
             const screenshot = await browser.tabs.captureVisibleTab(sender.tab!.windowId, { format: 'png' });
             
             const entry: NavigationEntry = {
@@ -200,9 +204,9 @@ export default defineBackground(() => {
               history: navigationHistory
             }).catch(() => {});
             
-            console.log('Recorded input with screenshot:', entry);
+            console.log('✅ Recorded input with screenshot:', entry);
           } catch (error) {
-            console.error('Failed to capture screenshot for input:', error);
+            console.error('❌ Failed to capture screenshot for input:', error);
             
             // Save entry without screenshot
             const entry: NavigationEntry = {
@@ -225,6 +229,8 @@ export default defineBackground(() => {
             }).catch(() => {});
           }
         })();
+      } else {
+        console.log('⚠️ Input not recorded - tracking off or no tab');
       }
       sendResponse({ success: true });
     }
