@@ -8,13 +8,13 @@ export default defineContentScript({
     let isTracking = false;
     let lastUrl = window.location.href;
 
-    // Get initial tracking state
+
     browser.runtime.sendMessage({ type: 'GET_TRACKING_STATE' }).then((response) => {
       isTracking = response.isTracking;
       console.log('Initial tracking state:', isTracking);
     });
 
-    // Listen for tracking state changes
+
     browser.runtime.onMessage.addListener((message) => {
       if (message.type === 'TRACKING_STARTED') {
         isTracking = true;
@@ -25,7 +25,7 @@ export default defineContentScript({
       }
     });
 
-    // Helper function to get element description
+
     const getElementDescription = (element: HTMLElement): string => {
       let description = element.tagName.toLowerCase();
       
@@ -41,7 +41,7 @@ export default defineContentScript({
       return description;
     };
 
-    // Track ALL clicks (including links)
+
     document.addEventListener('click', (event) => {
       if (!isTracking) return;
 
@@ -66,7 +66,7 @@ export default defineContentScript({
           toUrl,
           linkText,
           linkHref: link.href,
-          tabId: true // Signal that we need tab info
+          tabId: true 
         }).catch((error) => {
           console.error('Failed to send link click:', error);
         });
@@ -102,14 +102,14 @@ export default defineContentScript({
         clickY: y,
         clickElement: elementDescription,
         clickSelector: elementSelector,
-        elementBox: elementBox, // Send element dimensions for canvas drawing
+        elementBox: elementBox, 
         devicePixelRatio: window.devicePixelRatio,
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight
       }).catch((error) => {
         console.error('Failed to send click:', error);
       });
-    }, true); // Use capture phase to catch all clicks
+    }, true); 
 
     // Track navigation changes (for SPAs and history navigation)
     const observer = new MutationObserver(() => {
@@ -162,13 +162,13 @@ export default defineContentScript({
 
     // Helper function to get input label/context
     const getInputLabel = (element: HTMLInputElement | HTMLTextAreaElement): string => {
-      // Try to find associated label
+      
       if (element.id) {
         const label = document.querySelector(`label[for="${element.id}"]`);
         if (label?.textContent) return label.textContent.trim();
       }
       
-      // Check for parent label
+      
       const parentLabel = element.closest('label');
       if (parentLabel?.textContent) {
         return parentLabel.textContent.replace(element.value, '').trim();
@@ -199,13 +199,13 @@ export default defineContentScript({
       const value = element.value.trim();
       if (!value) {
         console.log('Input not committed - value is empty');
-        return; // Don't track empty inputs
+        return; 
       }
       
       const previousValue = trackedInputs.get(element) || '';
       if (value === previousValue) {
         console.log('Input not committed - value unchanged:', value);
-        return; // Don't track if value hasn't changed
+        return;
       }
       
       trackedInputs.set(element, value);
@@ -234,11 +234,11 @@ export default defineContentScript({
       
       console.log('Focusin event on:', target.tagName, target);
       
-      // Check if it's an input or textarea
+      
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         const element = target as HTMLInputElement | HTMLTextAreaElement;
         
-        // Skip password fields
+       
         if (element.type === 'password') {
           console.log('Skipping password field focus');
           return;

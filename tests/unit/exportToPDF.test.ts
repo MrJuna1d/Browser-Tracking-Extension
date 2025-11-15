@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MockJsPDF } from '../mocks/jspdf';
 import { FAKE_SCREENSHOT } from '../mocks/screenshot';
 
-// Mock jsPDF module
 vi.mock('jspdf', () => ({
   default: MockJsPDF,
 }));
@@ -26,7 +25,6 @@ describe('PDF Generation Logic', () => {
         },
       ];
 
-      // Simulate PDF generation
       mockPdf.text('Navigation History Report', 10, 20);
       mockPdf.text(`Event 1: ${events[0].linkText}`, 10, 40);
       mockPdf.save('test-report.pdf');
@@ -60,7 +58,6 @@ describe('PDF Generation Logic', () => {
 
   describe('Pagination for large datasets', () => {
     it('should create multiple pages for >20 events', () => {
-      // Generate 25 fake events
       const events = Array.from({ length: 25 }, (_, i) => ({
         timestamp: Date.now() + i,
         fromUrl: `https://example.com/page${i}`,
@@ -73,17 +70,14 @@ describe('PDF Generation Logic', () => {
       const pageHeight = 280;
       
       events.forEach((event, index) => {
-        // Add text
         mockPdf.text(`Event ${index + 1}`, 10, yPosition);
         yPosition += 10;
         
-        // Add screenshot
         if (event.screenshot) {
           mockPdf.addImage(event.screenshot, 'PNG', 10, yPosition, 80, 60);
           yPosition += 70;
         }
         
-        // Check if we need a new page
         if (yPosition > pageHeight && index < events.length - 1) {
           mockPdf.addPage();
           yPosition = 20;
@@ -228,7 +222,6 @@ describe('PDF Generation Logic', () => {
     });
 
     it('should call save exactly once even with many events', () => {
-      // Add 30 events
       for (let i = 0; i < 30; i++) {
         mockPdf.text(`Event ${i}`, 10, 20 + i * 10);
       }

@@ -13,7 +13,9 @@ export {
   saveTrackingState,
   saveHistory,
   saveDenyList,
-  clearHistory
+  clearHistory,
+  saveActiveTabs,
+  savePreviousUrls,
 } from './storageUtils';
 
 // Screenshot utilities

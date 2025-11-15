@@ -7,10 +7,13 @@ import { ensureOffscreenDocument } from './offscreenUtils';
  * @returns Promise resolving to base64 screenshot data URL
  */
 export async function captureVisibleTab(windowId?: number): Promise<string> {
+  // Use JPEG format with quality 85 for better compression (50-70% smaller than PNG)
+  const options = { format: 'jpeg' as const, quality: 85 };
+  
   if (windowId !== undefined) {
-    return await browser.tabs.captureVisibleTab(windowId, { format: 'png' });
+    return await browser.tabs.captureVisibleTab(windowId, options);
   }
-  return await browser.tabs.captureVisibleTab({ format: 'png' });
+  return await browser.tabs.captureVisibleTab(options);
 }
 
 /**
@@ -30,8 +33,11 @@ export async function captureWithHighlight(
     viewportHeight?: number;
   }
 ): Promise<string> {
-  // Capture the base screenshot
-  const screenshot = await browser.tabs.captureVisibleTab(windowId, { format: 'png' });
+  // Capture the base screenshot with JPEG compression
+  const screenshot = await browser.tabs.captureVisibleTab(windowId, { 
+    format: 'jpeg' as const, 
+    quality: 85 
+  });
   
   // Create or get offscreen document for canvas operations
   await ensureOffscreenDocument();

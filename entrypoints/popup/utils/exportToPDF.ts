@@ -146,7 +146,6 @@ export function exportToPDF(
     
     // Add screenshot if available
     if (entry.screenshot) {
-      // Check if we need a new page for the screenshot
       if (yPosition > pageHeight - 100) {
         pdf.addPage();
         yPosition = 20;
@@ -154,7 +153,7 @@ export function exportToPDF(
       
       try {
         const imgWidth = contentWidth;
-        const imgHeight = (imgWidth * 9) / 16; // Assuming 16:9 aspect ratio
+        const imgHeight = (imgWidth * 9) / 16; 
         
         pdf.text('Screenshot:', margin, yPosition);
         yPosition += 5;
@@ -175,6 +174,5 @@ export function exportToPDF(
     yPosition += 10;
   }
   
-  // Save PDF
   pdf.save(`browser-tracking-report-${Date.now()}.pdf`);
 }

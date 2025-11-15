@@ -17,7 +17,7 @@ import {
   handleTabRemoved
 } from './background/utils';
 
-// Background state
+
 let isTracking = false;
 let navigationHistory: NavigationEntry[] = [];
 let activeTabs = new Map<number, TabSession>();
@@ -81,15 +81,14 @@ export default defineBackground(() => {
       handleClickTracked(message, sender, state, sendResponse);
     }
 
-    return true; // Keep the message channel open for async responses
+    return true; 
   });
 
   // Track tab updates (URL changes)
   browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-    // Handle URL changes
     handleTabUpdate(tabId, changeInfo, tab, previousUrls, navigationHistory, denyList, isTracking);
     
-    // Update tab session info
+
     updateTabSession(tabId, changeInfo, tab, activeTabs, isTracking);
   });
   

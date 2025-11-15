@@ -1,7 +1,12 @@
 import { useState, useEffect } from 'react';
 import './App.css';
-import { storage } from '#imports';
 import { browser } from 'wxt/browser';
+import {
+  navigationHistory,
+  isTracking as isTrackingStorage,
+  denyList as denyListStorage,
+  type NavigationEntry,
+} from '../storage/schema';
 import { 
   ControlButtons, 
   StatusBar, 
@@ -11,99 +16,80 @@ import {
 } from './components';
 import { exportToPDF } from './utils/exportToPDF';
 
-interface NavigationEntry {
-  timestamp: number;
-  fromUrl: string;
-  toUrl: string;
-  linkText?: string;
-  linkHref?: string;
-  screenshot?: string; // Base64 encoded screenshot
-  type?: 'navigation' | 'input' | 'click' | 'tab'; // Entry type
-  inputValue?: string; // Text that was entered
-  inputType?: string; // Type of input (text, email, textarea, etc.)
-  inputLabel?: string; // Label or placeholder of the input
-  inputSelector?: string; // CSS selector to identify the input
-  clickX?: number; // X coordinate of click
-  clickY?: number; // Y coordinate of click
-  clickElement?: string; // Description of clicked element
-  clickSelector?: string; // CSS selector of clicked element
-  // Tab tracking fields
-  tabId?: number;
-  tabOpenTime?: number;
-  tabCloseTime?: number;
-  tabDuration?: number;
-  tabTitle?: string;
-  tabUrl?: string;
-}
-
 function App() {
   const [isTracking, setIsTracking] = useState(false);
-  const [navigationHistory, setNavigationHistory] = useState<NavigationEntry[]>([]);
+  const [navigationHistoryState, setNavigationHistoryState] = useState<NavigationEntry[]>([]);
   const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
   const [denyList, setDenyList] = useState<string[]>([]);
   const [newDenyUrl, setNewDenyUrl] = useState('');
   const [showDenyList, setShowDenyList] = useState(false);
 
   useEffect(() => {
-    // Load initial state
-    Promise.all([
-      storage.getItem<boolean>('local:isTracking'),
-      storage.getItem<NavigationEntry[]>('local:navigationHistory'),
-      storage.getItem<string[]>('local:denyList')
-    ]).then(([tracking, history, deny]) => {
-      setIsTracking(tracking || false);
-      setNavigationHistory(history || []);
-      setDenyList(deny || []);
-    });
-
-    // Listen for updates from background script
-    const handleMessage = (message: any) => {
-      if (message.type === 'NAVIGATION_UPDATE') {
-        setNavigationHistory(message.history);
-      } else if (message.type === 'TRACKING_STATE_CHANGED') {
-        setIsTracking(message.isTracking);
-      }
+    const loadInitialData = async () => {
+      const [tracking, history, deny] = await Promise.all([
+        isTrackingStorage.getValue(),
+        navigationHistory.getValue(),
+        denyListStorage.getValue(),
+      ]);
+      
+      setIsTracking(tracking);
+      setNavigationHistoryState(history);
+      setDenyList(deny);
     };
 
-    browser.runtime.onMessage.addListener(handleMessage);
+    loadInitialData();
+
+    const unwatchTracking = isTrackingStorage.watch((newValue) => {
+      console.log('Tracking state changed:', newValue);
+      setIsTracking(newValue);
+    });
+
+    const unwatchHistory = navigationHistory.watch((newValue) => {
+      console.log('History updated:', newValue.length, 'entries');
+      setNavigationHistoryState(newValue);
+    });
+
+    const unwatchDenyList = denyListStorage.watch((newValue) => {
+      console.log('Deny list updated:', newValue);
+      setDenyList(newValue);
+    });
 
     return () => {
-      browser.runtime.onMessage.removeListener(handleMessage);
+      unwatchTracking();
+      unwatchHistory();
+      unwatchDenyList();
     };
   }, []);
 
   const handleStartTracking = async () => {
     await browser.runtime.sendMessage({ type: 'START_TRACKING' });
-    setIsTracking(true);
   };
 
   const handleStopTracking = async () => {
     await browser.runtime.sendMessage({ type: 'STOP_TRACKING' });
-    setIsTracking(false);
   };
 
   const handleClearHistory = async () => {
     await browser.runtime.sendMessage({ type: 'CLEAR_HISTORY' });
-    setNavigationHistory([]);
   };
 
   const handleAddToDenyList = async () => {
     if (!newDenyUrl.trim()) return;
     
     try {
-      // Normalize URL to just hostname
+      
       let hostname = newDenyUrl.trim();
       
-      // If it's a full URL, extract hostname
+      
       if (hostname.startsWith('http://') || hostname.startsWith('https://')) {
         const url = new URL(hostname);
         hostname = url.hostname;
       } else if (!hostname.includes('.')) {
-        // If it doesn't look like a domain, add .com
+      
         hostname = hostname + '.com';
       }
       
-      // Remove www. prefix if present
+      
       hostname = hostname.replace(/^www\./, '');
       
       if (denyList.includes(hostname)) {
@@ -112,10 +98,10 @@ function App() {
       }
       
       const updatedDenyList = [...denyList, hostname];
-      setDenyList(updatedDenyList);
-      await storage.setItem('local:denyList', updatedDenyList);
+      await denyListStorage.setValue(updatedDenyList);
       await browser.runtime.sendMessage({ type: 'UPDATE_DENY_LIST', denyList: updatedDenyList });
       setNewDenyUrl('');
+      
     } catch (error) {
       alert('Invalid URL format. Please enter a valid domain or URL.');
     }
@@ -123,13 +109,13 @@ function App() {
 
   const handleRemoveFromDenyList = async (domain: string) => {
     const updatedDenyList = denyList.filter(d => d !== domain);
-    setDenyList(updatedDenyList);
-    await storage.setItem('local:denyList', updatedDenyList);
+    await denyListStorage.setValue(updatedDenyList);
     await browser.runtime.sendMessage({ type: 'UPDATE_DENY_LIST', denyList: updatedDenyList });
+    
   };
 
   const handleExport = () => {
-    const dataStr = JSON.stringify(navigationHistory, null, 2);
+    const dataStr = JSON.stringify(navigationHistoryState, null, 2);
     const dataBlob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(dataBlob);
     const link = document.createElement('a');
@@ -140,7 +126,7 @@ function App() {
   };
 
   const handleExportPDF = async () => {
-    exportToPDF(navigationHistory, {
+    exportToPDF(navigationHistoryState, {
       formatTime,
       formatDuration,
       formatUrl
@@ -194,7 +180,7 @@ function App() {
         onExport={handleExport}
         onExportPDF={handleExportPDF}
         onToggleDenyList={() => setShowDenyList(!showDenyList)}
-        hasHistory={navigationHistory.length > 0}
+        hasHistory={navigationHistoryState.length > 0}
         showDenyList={showDenyList}
         denyListCount={denyList.length}
       />
@@ -210,11 +196,11 @@ function App() {
 
       <StatusBar
         isTracking={isTracking}
-        totalNavigations={navigationHistory.length}
+        totalNavigations={navigationHistoryState.length}
       />
 
       <NavigationList
-        entries={navigationHistory}
+        entries={navigationHistoryState}
         onScreenshotClick={setSelectedScreenshot}
         formatTime={formatTime}
         formatDuration={formatDuration}
