@@ -29,7 +29,7 @@ Before you begin, ensure you have the following installed:
 
 ```bash
 git clone https://github.com/MrJuna1d/Browser-Tracking.git
-cd Browser-Tracking/browser-testing
+cd Browser-Tracking
 ```
 
 ### 2. Install Dependencies
