@@ -175,7 +175,8 @@ export function NavigationList({
                       backgroundColor: 'white',
                       border: '1px solid #FF9800',
                       borderRadius: '4px',
-                      fontFamily: 'monospace'
+                      fontFamily: 'monospace',
+                      color: '#323131ff'
                     }}>
                       X: {entry.clickX}px
                     </div>
@@ -184,7 +185,8 @@ export function NavigationList({
                       backgroundColor: 'white',
                       border: '1px solid #FF9800',
                       borderRadius: '4px',
-                      fontFamily: 'monospace'
+                      fontFamily: 'monospace',
+                      color: '#323131ff'
                     }}>
                       Y: {entry.clickY}px
                     </div>
@@ -223,7 +225,8 @@ export function NavigationList({
                     fontSize: '12px',
                     maxHeight: '60px',
                     overflowY: 'auto',
-                    wordBreak: 'break-word'
+                    wordBreak: 'break-word',
+                    color: '#323131ff'
                   }}>
                     {entry.inputValue}
                   </div>
@@ -273,7 +276,7 @@ export function NavigationList({
                       fontSize: '11px'
                     }}>
                       <div style={{ color: '#999', fontSize: '10px' }}>Opened</div>
-                      <div style={{ fontWeight: 'bold', marginTop: '2px' }}>
+                      <div style={{ fontWeight: 'bold', marginTop: '2px', color: '#323131ff' }}>
                         {entry.tabOpenTime ? formatTime(entry.tabOpenTime) : 'Unknown'}
                       </div>
                     </div>
@@ -286,7 +289,7 @@ export function NavigationList({
                       fontSize: '11px'
                     }}>
                       <div style={{ color: '#999', fontSize: '10px' }}>Closed</div>
-                      <div style={{ fontWeight: 'bold', marginTop: '2px' }}>
+                      <div style={{ fontWeight: 'bold', marginTop: '2px', color: '#323131ff' }}>
                         {entry.tabCloseTime ? formatTime(entry.tabCloseTime) : 'Unknown'}
                       </div>
                     </div>

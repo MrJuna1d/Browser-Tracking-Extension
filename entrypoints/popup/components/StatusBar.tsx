@@ -9,11 +9,11 @@ export function StatusBar({ isTracking, totalNavigations }: StatusBarProps) {
       <div style={{ 
         marginBottom: '10px',
         padding: '10px',
-        backgroundColor: isTracking ? '#12e2abff' : '#ffebee',
+        backgroundColor: isTracking ? '#33862eff' : '#bd1730ff',
         borderRadius: '4px',
         fontWeight: 'bold'
       }}>
-        Status: {isTracking ? '🟢 Tracking Active' : '🔴 Tracking Stopped'}
+        Status: {isTracking ? 'Tracking' : 'Tracking Stopped'}
       </div>
 
       <div style={{ 

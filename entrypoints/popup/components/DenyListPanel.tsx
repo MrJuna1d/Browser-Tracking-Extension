@@ -23,10 +23,10 @@ export function DenyListPanel({
       padding: '15px',
       backgroundColor: '#f5f5f5',
       borderRadius: '4px',
-      border: '2px solid #673AB7'
+      border: '2px solid #b73a3aff'
     }}>
-      <h3 style={{ fontSize: '16px', marginBottom: '10px', color: '#673AB7' }}>
-        🚫 Deny List - Websites to Exclude from Tracking
+      <h3 style={{ fontSize: '16px', marginBottom: '10px', color: '#b73a3aff' }}>
+        Deny List - Websites to Exclude from Tracking
       </h3>
       
       <div style={{ marginBottom: '10px', display: 'flex', gap: '5px' }}>
@@ -48,7 +48,7 @@ export function DenyListPanel({
           onClick={onAddToDenyList}
           style={{
             padding: '8px 16px',
-            backgroundColor: '#673AB7',
+            backgroundColor: '#b73a3aff',
             color: 'white',
             border: 'none',
             borderRadius: '4px',
@@ -56,7 +56,7 @@ export function DenyListPanel({
             fontSize: '14px'
           }}
         >
-          ➕ Add
+          Add
         </button>
       </div>
       
