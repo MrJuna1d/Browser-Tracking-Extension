@@ -37,6 +37,22 @@ interface TabSession {
 let isTracking = false;
 let navigationHistory: NavigationEntry[] = [];
 let activeTabs = new Map<number, TabSession>(); // Track currently open tabs
+let denyList: string[] = []; // List of domains to exclude from tracking
+
+// Helper function to check if URL is in deny list
+function isUrlInDenyList(url: string): boolean {
+  try {
+    const urlObj = new URL(url);
+    const hostname = urlObj.hostname.replace(/^www\./, ''); // Remove www. prefix
+    
+    return denyList.some(deniedDomain => {
+      // Check exact match or if hostname ends with denied domain (for subdomains)
+      return hostname === deniedDomain || hostname.endsWith('.' + deniedDomain);
+    });
+  } catch (error) {
+    return false;
+  }
+}
 
 // Helper function to ensure offscreen document exists
 async function ensureOffscreenDocument() {
@@ -73,11 +89,13 @@ export default defineBackground(() => {
   // Load saved state on startup
   Promise.all([
     storage.getItem<boolean>('local:isTracking'),
-    storage.getItem<NavigationEntry[]>('local:navigationHistory')
-  ]).then(([tracking, history]) => {
+    storage.getItem<NavigationEntry[]>('local:navigationHistory'),
+    storage.getItem<string[]>('local:denyList')
+  ]).then(([tracking, history, deny]) => {
     isTracking = tracking || false;
     navigationHistory = history || [];
-    console.log('Loaded state:', { isTracking, historyCount: navigationHistory.length });
+    denyList = deny || [];
+    console.log('Loaded state:', { isTracking, historyCount: navigationHistory.length, denyListCount: denyList.length });
   });
 
   // Listen for messages from popup and content scripts
@@ -122,7 +140,20 @@ export default defineBackground(() => {
     else if (message.type === 'GET_TRACKING_STATE') {
       sendResponse({ isTracking });
     }
+    else if (message.type === 'UPDATE_DENY_LIST') {
+      denyList = message.denyList || [];
+      storage.setItem('local:denyList', denyList);
+      console.log('Deny list updated:', denyList);
+      sendResponse({ success: true });
+    }
     else if (message.type === 'LINK_CLICKED') {
+      // Check if URL is in deny list
+      if (isUrlInDenyList(message.fromUrl) || isUrlInDenyList(message.toUrl)) {
+        console.log('🚫 URL in deny list, skipping tracking:', message.toUrl);
+        sendResponse({ success: false, reason: 'denied' });
+        return true;
+      }
+      
       if (isTracking && sender.tab?.id) {
         // Capture screenshot of the CURRENT page (before navigation) immediately
         (async () => {
@@ -174,6 +205,14 @@ export default defineBackground(() => {
     }
     else if (message.type === 'INPUT_COMMITTED') {
       console.log('📝 Received INPUT_COMMITTED message:', message);
+      
+      // Check if URL is in deny list
+      if (isUrlInDenyList(message.url)) {
+        console.log('🚫 URL in deny list, skipping input tracking:', message.url);
+        sendResponse({ success: false, reason: 'denied' });
+        return true;
+      }
+      
       if (isTracking && sender.tab?.id) {
         // Capture screenshot of the page when input is committed
         (async () => {
@@ -235,6 +274,13 @@ export default defineBackground(() => {
       sendResponse({ success: true });
     }
     else if (message.type === 'CLICK_TRACKED') {
+      // Check if URL is in deny list
+      if (isUrlInDenyList(message.url)) {
+        console.log('🚫 URL in deny list, skipping click tracking:', message.url);
+        sendResponse({ success: false, reason: 'denied' });
+        return true;
+      }
+      
       if (isTracking && sender.tab?.id) {
         // Capture screenshot immediately (no visible highlight)
         (async () => {
@@ -306,6 +352,13 @@ export default defineBackground(() => {
       
       // Skip if URL hasn't actually changed
       if (previousUrl === currentUrl) return;
+      
+      // Check if URL is in deny list
+      if (isUrlInDenyList(currentUrl)) {
+        console.log('🚫 URL in deny list, skipping URL change tracking:', currentUrl);
+        previousUrls.set(tabId, currentUrl);
+        return;
+      }
       
       console.log('Tab URL changed:', { 
         tabId, 

@@ -33,15 +33,20 @@ function App() {
   const [isTracking, setIsTracking] = useState(false);
   const [navigationHistory, setNavigationHistory] = useState<NavigationEntry[]>([]);
   const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
+  const [denyList, setDenyList] = useState<string[]>([]);
+  const [newDenyUrl, setNewDenyUrl] = useState('');
+  const [showDenyList, setShowDenyList] = useState(false);
 
   useEffect(() => {
     // Load initial state
     Promise.all([
       storage.getItem<boolean>('local:isTracking'),
-      storage.getItem<NavigationEntry[]>('local:navigationHistory')
-    ]).then(([tracking, history]) => {
+      storage.getItem<NavigationEntry[]>('local:navigationHistory'),
+      storage.getItem<string[]>('local:denyList')
+    ]).then(([tracking, history, deny]) => {
       setIsTracking(tracking || false);
       setNavigationHistory(history || []);
+      setDenyList(deny || []);
     });
 
     // Listen for updates from background script
@@ -73,6 +78,47 @@ function App() {
   const handleClearHistory = async () => {
     await browser.runtime.sendMessage({ type: 'CLEAR_HISTORY' });
     setNavigationHistory([]);
+  };
+
+  const handleAddToDenyList = async () => {
+    if (!newDenyUrl.trim()) return;
+    
+    try {
+      // Normalize URL to just hostname
+      let hostname = newDenyUrl.trim();
+      
+      // If it's a full URL, extract hostname
+      if (hostname.startsWith('http://') || hostname.startsWith('https://')) {
+        const url = new URL(hostname);
+        hostname = url.hostname;
+      } else if (!hostname.includes('.')) {
+        // If it doesn't look like a domain, add .com
+        hostname = hostname + '.com';
+      }
+      
+      // Remove www. prefix if present
+      hostname = hostname.replace(/^www\./, '');
+      
+      if (denyList.includes(hostname)) {
+        alert('This domain is already in the deny list!');
+        return;
+      }
+      
+      const updatedDenyList = [...denyList, hostname];
+      setDenyList(updatedDenyList);
+      await storage.setItem('local:denyList', updatedDenyList);
+      await browser.runtime.sendMessage({ type: 'UPDATE_DENY_LIST', denyList: updatedDenyList });
+      setNewDenyUrl('');
+    } catch (error) {
+      alert('Invalid URL format. Please enter a valid domain or URL.');
+    }
+  };
+
+  const handleRemoveFromDenyList = async (domain: string) => {
+    const updatedDenyList = denyList.filter(d => d !== domain);
+    setDenyList(updatedDenyList);
+    await storage.setItem('local:denyList', updatedDenyList);
+    await browser.runtime.sendMessage({ type: 'UPDATE_DENY_LIST', denyList: updatedDenyList });
   };
 
   const handleExport = () => {
@@ -351,7 +397,119 @@ function App() {
             </button>
           </>
         )}
+        
+        <button 
+          onClick={() => setShowDenyList(!showDenyList)}
+          style={{
+            padding: '10px 20px',
+            backgroundColor: showDenyList ? '#9E9E9E' : '#673AB7',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontSize: '16px'
+          }}
+        >
+          🚫 Deny List {denyList.length > 0 && `(${denyList.length})`}
+        </button>
       </div>
+
+      {/* Deny List Section */}
+      {showDenyList && (
+        <div style={{ 
+          marginBottom: '20px',
+          padding: '15px',
+          backgroundColor: '#f5f5f5',
+          borderRadius: '4px',
+          border: '2px solid #673AB7'
+        }}>
+          <h3 style={{ fontSize: '16px', marginBottom: '10px', color: '#673AB7' }}>
+            🚫 Deny List - Websites to Exclude from Tracking
+          </h3>
+          
+          <div style={{ marginBottom: '10px', display: 'flex', gap: '5px' }}>
+            <input
+              type="text"
+              value={newDenyUrl}
+              onChange={(e) => setNewDenyUrl(e.target.value)}
+              onKeyPress={(e) => e.key === 'Enter' && handleAddToDenyList()}
+              placeholder="Enter domain (e.g., example.com or https://example.com)"
+              style={{
+                flex: 1,
+                padding: '8px',
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                fontSize: '14px'
+              }}
+            />
+            <button
+              onClick={handleAddToDenyList}
+              style={{
+                padding: '8px 16px',
+                backgroundColor: '#673AB7',
+                color: 'white',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                fontSize: '14px'
+              }}
+            >
+              ➕ Add
+            </button>
+          </div>
+          
+          {denyList.length === 0 ? (
+            <div style={{ 
+              padding: '15px', 
+              textAlign: 'center', 
+              color: '#999',
+              fontSize: '14px'
+            }}>
+              No websites in deny list. Add domains to exclude them from tracking.
+            </div>
+          ) : (
+            <div style={{ 
+              maxHeight: '200px', 
+              overflowY: 'auto',
+              border: '1px solid #ddd',
+              borderRadius: '4px',
+              backgroundColor: 'white'
+            }}>
+              {denyList.map((domain, index) => (
+                <div
+                  key={index}
+                  style={{
+                    padding: '10px',
+                    borderBottom: index < denyList.length - 1 ? '1px solid #eee' : 'none',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}
+                >
+                  <span style={{ fontSize: '14px', fontFamily: 'monospace' }}>
+                    🌐 {domain}
+                  </span>
+                  <button
+                    onClick={() => handleRemoveFromDenyList(domain)}
+                    style={{
+                      padding: '4px 12px',
+                      backgroundColor: '#f44336',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '4px',
+                      cursor: 'pointer',
+                      fontSize: '12px'
+                    }}
+                  >
+                    ❌ Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
 
       <div style={{ 
         marginBottom: '10px',
