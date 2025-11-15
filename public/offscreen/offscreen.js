@@ -90,10 +90,9 @@ async function drawHighlightOnScreenshot(dataUrl, clickX, clickY, elementBox, de
       ctx.arc(scaledClickX, scaledClickY, 7 * scale, 0, 2 * Math.PI);
       ctx.fillStyle = '#FF0000';
       ctx.fill();
-      
-      // Convert canvas to data URL
+
       try {
-        const result = canvas.toDataURL('image/png');
+        const result = canvas.toDataURL('image/jpeg', 0.75);
         resolve(result);
       } catch (error) {
         reject(error);

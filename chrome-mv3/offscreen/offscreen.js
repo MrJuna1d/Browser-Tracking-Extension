@@ -91,9 +91,10 @@ async function drawHighlightOnScreenshot(dataUrl, clickX, clickY, elementBox, de
       ctx.fillStyle = '#FF0000';
       ctx.fill();
       
-      // Convert canvas to data URL
+      // Convert canvas to compressed JPEG data URL to reduce payload size
+      // Use quality 0.75 for a good balance between size and visual fidelity.
       try {
-        const result = canvas.toDataURL('image/png');
+        const result = canvas.toDataURL('image/jpeg', 0.75);
         resolve(result);
       } catch (error) {
         reject(error);
