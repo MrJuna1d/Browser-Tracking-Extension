@@ -10,5 +10,8 @@ export default defineConfig({
       'activeTab',
       'offscreen',
     ],
+    host_permissions: [
+      '<all_urls>',
+    ],
   },
 });
